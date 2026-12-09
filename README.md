@@ -190,6 +190,10 @@ Dormant from 2019 until early 2026. A modernization pass brought the codebase ba
 
 See [`CONTRIBUTING.md`](CONTRIBUTING.md) for the conventions CI enforces — build/test commands and the `TODO(#nnn)` comment rule. The build system (`jhm`) lives in [`jhm/`](jhm/); the bootstrap path is documented in [`bootstrap.sh`](bootstrap.sh). There's no formal style guide beyond that; match the surrounding code.
 
+## License
+
+Source code is licensed under the [Apache License 2.0](LICENSE). Documentation, web and other content is licensed under [Creative Commons Attribution-ShareAlike 4.0 International](LICENSE-docs).
+
 ---
 
 <sub>README.md © 2010–2026 Atomic Kismet Company. Licensed under [Creative Commons Attribution-ShareAlike 4.0 International](http://creativecommons.org/licenses/by-sa/4.0/).</sub>
