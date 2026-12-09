@@ -1,0 +1,1 @@
+- **Changed**: `LICENSE` now holds only the Apache 2.0 text, so GitHub detects the license; the CC BY-SA 4.0 text for documentation moves to `LICENSE-docs`, and the README states which covers what. No terms change (#1071).
