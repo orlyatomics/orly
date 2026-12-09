@@ -745,24 +745,12 @@ jobs:
         run: |
           FAST_CORES=$(python3 tools/ci/distinct_core_cpus.py 2)
           echo "fast cores: $FAST_CORES"
-          echo "WS_FAST_CORES=$FAST_CORES" >> "$GITHUB_ENV"
-          # Diagnostics while the check still fails on some runners: the CPU limit, and every
-          # orlyi thread's CPU and CPU time once a second, so the log shows whether both fast
-          # runners get reads.
-          echo "nproc: $(nproc)  cpu.max: $(cat /sys/fs/cgroup/cpu.max 2>/dev/null || echo n/a)"
-          lscpu | grep -E "^(Model name|CPU\(s\)|Thread|Core|Socket)" || true
-          ( while sleep 1; do
-              pid=$(pgrep -x orlyi | head -1) || continue
-              echo "--- $(date +%T)"
-              ps -L -o tid=,psr=,time=,comm= -p "$pid" | awk '$3 != "00:00:00"'
-            done ) > .ci-release/ws-threads.log 2>&1 &
-          sampler=$!
-          rc=0
+          lscpu | grep -E "^(Model name|Thread|Core)" || true
+          # One --fast_cores per CPU: the flag takes one value each time; "1,3" reads as one CPU.
+          FAST_FLAGS=$(printf -- '--fast_cores=%s ' ${FAST_CORES//,/ })
+          echo "WS_FAST_FLAGS=$FAST_FLAGS" >> "$GITHUB_ENV"
           GROUPS=200 KINDS=spin LEVELS=1,16 SECS=4 SPIN_N=2000000 SCALE_KIND=spin SCALE_CHECK=16:1.5 \
-            EXTRA_ARGS="--num_ws_threads=1 --fast_cores=$FAST_CORES" bash clients/smoke/run-ws-scale.sh || rc=$?
-          kill "$sampler" 2>/dev/null || true
-          echo "::group::orlyi threads with CPU time, once a second"; cat .ci-release/ws-threads.log; echo "::endgroup::"
-          [ "$rc" -eq 0 ] || exit "$rc"
+            EXTRA_ARGS="--num_ws_threads=1 $FAST_FLAGS" bash clients/smoke/run-ws-scale.sh
           SECS=3 bash clients/smoke/run-ws-scale.sh
 
       # Negative control for the step above: the same check with one statement in flight at a
@@ -772,7 +760,7 @@ jobs:
         if: matrix.group == 'durability'
         run: |
           if GROUPS=200 KINDS=spin LEVELS=1,16 SECS=4 SPIN_N=2000000 SCALE_KIND=spin SCALE_CHECK=16:1.5 \
-               EXTRA_ARGS="--num_ws_threads=1 --max_ws_in_flight=1 --fast_cores=$WS_FAST_CORES" \
+               EXTRA_ARGS="--num_ws_threads=1 --max_ws_in_flight=1 $WS_FAST_FLAGS" \
                bash clients/smoke/run-ws-scale.sh > .ci-release/ws-scale-control.log 2>&1; then
             cat .ci-release/ws-scale-control.log
             echo "CONTROL FAIL: the WebSocket scale check passed with one statement in flight"
