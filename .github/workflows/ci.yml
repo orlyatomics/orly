@@ -1554,6 +1554,12 @@ jobs:
           # one of these starts passing, the job warns so the entry is removed.
           KNOWN_TIMEOUT="
           "
+          # Tests that are slow, not hung, under TSan: their own wall-clock limit.
+          # repo.test took 310-547 s on passing runs (11-10 to 12-09) and timed
+          # out at 600 s twice on the slower runner types, with no warnings.
+          SLOW_TIMEOUT="
+            orly/indy/repo.test:1200
+          "
           PATH="$PWD/tools:$PATH" tools/jhm -c tsan $CONTROL $TESTS
 
           mkdir -p tsan-logs
@@ -1561,9 +1567,11 @@ jobs:
             # Per-test wall-clock guard: a real deadlock under TSan would
             # otherwise hang the job to its timeout (exit 124). exitcode=0 so a
             # race doesn't change the exit status; races are counted from the log.
-            timeout 600 setarch "$(uname -m)" -R \
+            # --timing prints each fixture's time (ns), to show where a slow test goes.
+            limit=$(printf '%s\n' $SLOW_TIMEOUT | sed -n "s|^$1:||p")
+            timeout "${limit:-600}" setarch "$(uname -m)" -R \
               env TSAN_OPTIONS="halt_on_error=0 exitcode=0 history_size=4 suppressions=$PWD/orly/tsan.supp" \
-              "../out_orly/tsan/$1" >"$2" 2>&1
+              "../out_orly/tsan/$1" --timing >"$2" 2>&1
           }
 
           # Negative control: a deliberate race TSan must report. If it isn't
@@ -1606,7 +1614,7 @@ jobs:
               fi
             fi
             if [ "$rc" -ne 0 ]; then
-              failed="$failed $t(exit $rc)"
+              failed="$failed $t(exit=$rc)"
             fi
           done
           echo "$line"
