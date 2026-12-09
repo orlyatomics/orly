@@ -746,8 +746,23 @@ jobs:
           FAST_CORES=$(python3 tools/ci/distinct_core_cpus.py 2)
           echo "fast cores: $FAST_CORES"
           echo "WS_FAST_CORES=$FAST_CORES" >> "$GITHUB_ENV"
+          # Diagnostics while the check still fails on some runners: the CPU limit, and every
+          # orlyi thread's CPU and CPU time once a second, so the log shows whether both fast
+          # runners get reads.
+          echo "nproc: $(nproc)  cpu.max: $(cat /sys/fs/cgroup/cpu.max 2>/dev/null || echo n/a)"
+          lscpu | grep -E "^(Model name|CPU\(s\)|Thread|Core|Socket)" || true
+          ( while sleep 1; do
+              pid=$(pgrep -x orlyi | head -1) || continue
+              echo "--- $(date +%T)"
+              ps -L -o tid=,psr=,time=,comm= -p "$pid" | awk '$3 != "00:00:00"'
+            done ) > .ci-release/ws-threads.log 2>&1 &
+          sampler=$!
+          rc=0
           GROUPS=200 KINDS=spin LEVELS=1,16 SECS=4 SPIN_N=2000000 SCALE_KIND=spin SCALE_CHECK=16:1.5 \
-            EXTRA_ARGS="--num_ws_threads=1 --fast_cores=$FAST_CORES" bash clients/smoke/run-ws-scale.sh
+            EXTRA_ARGS="--num_ws_threads=1 --fast_cores=$FAST_CORES" bash clients/smoke/run-ws-scale.sh || rc=$?
+          kill "$sampler" 2>/dev/null || true
+          echo "::group::orlyi threads with CPU time, once a second"; cat .ci-release/ws-threads.log; echo "::endgroup::"
+          [ "$rc" -eq 0 ] || exit "$rc"
           SECS=3 bash clients/smoke/run-ws-scale.sh
 
       # Negative control for the step above: the same check with one statement in flight at a
